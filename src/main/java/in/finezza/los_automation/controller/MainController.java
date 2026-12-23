@@ -1,5 +1,6 @@
 package in.finezza.los_automation.controller;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.util.LinkedMultiValueMap;
@@ -22,7 +23,12 @@ import java.util.Map;
 * aadhaar_no for contact
 * sector for company
 * related parties for company
+* ==================================
+* upload selfie
+* deploy the application
+*
 * */
+
 @RestController
 public class MainController {
 
@@ -32,22 +38,22 @@ public class MainController {
 
     private ObjectMapper om = new ObjectMapper();
 
-    private String mobileNumber = "9876543230";
-    private String panNo = "BKLPM7393S";
-    private String aadhaarNo = "123412341234";
+    private String mobileNumber = "9876543235";
+    private String panNo = "BKLPM7393X";
+    private String aadhaarNo = "234523452345";
 
-    public MainController(){
+    public MainController(@Value("${los.username}") String username,
+                          @Value("${los.PASSWORD}") String PASSWORD){
         // Login
         JsonNode node = client.post()
                 .uri("/login")
                 .body(Map.of(
-                        "username", "USERNAME",
-                        "PASSWORD", "PASSWORD",
+                        "username", username,
+                        "PASSWORD", PASSWORD,
                         "productValue", 32
                 )).retrieve()
                 .body(JsonNode.class);
         String token = node.get("token").asString();
-        IO.println(token);
         client = client.mutate()
                 .defaultHeaders(headers -> headers.setBearerAuth(token))
                 .build();
@@ -87,8 +93,6 @@ public class MainController {
 
         IO.println(enquiryRes);
         String enquiryId = enquiryRes.get("dataStore").get("_id").asString();
-        IO.println(enquiryId);
-
 
         // Consent
 
@@ -168,7 +172,7 @@ public class MainController {
 
 
         Map<String, Object> company = new HashMap<>();
-
+//        Map<String, String> sector = Map.of("_id", "2");
         company.put("mobileNumber", mobileNumber);
         company.put("companyName", "Test Company Name");
         company.put("pan_no", panNo);
@@ -180,6 +184,9 @@ public class MainController {
         company.put("doi", "12/12/2008");
         company.put("industry", "Automobiles");
         company.put("subIndustry", "Vehicles");
+        company.put("sector", Map.of("_id",2));
+
+//        company.put("relatedParties", relatedParties);
 
         Map<String, Object> companyBody = new HashMap<>();
         companyBody.put("company", company);
@@ -243,6 +250,13 @@ public class MainController {
         IO.println("company details added");
 
 
+        JsonNode contactAadhaarRes = client.post()
+                .uri("/api/contact/{contactId}", contactId)
+                .body(Map.of("aadhaar_no", aadhaarNo))
+                .retrieve()
+                .body(JsonNode.class);
+
+
         Map<String, Object> contactAddress = new HashMap<>();
 
         contactAddress.put("pincode", 600002);
@@ -291,6 +305,28 @@ public class MainController {
 
         IO.println("contact details added");
 
+        Map<String, Object> relatedParty = new HashMap<>();
+        relatedParty.put("_id", 37993);
+        relatedParty.put("fieldName", "contact");
+        relatedParty.put("objectType", "contact");
+
+        Map<String, Object> relations = new HashMap<>();
+        relations.put("_id", 4);
+        relations.put("name", "Proprietor");
+        relations.put("type", "company");
+
+        Map<String, Object> relatedParties = new HashMap<>();
+        relatedParties.put("relatedParty", relatedParty);
+        relatedParties.put("relations", relations);
+
+        Map<String, Object> relatedPartiesBody = new HashMap<>();
+        relatedPartiesBody.put("relatedParties", relatedParties);
+
+        JsonNode companyRelPartiesRes = client.put()
+                .uri("/api/company/{companyId}/relatedParties", companyId)
+                .body(relatedPartiesBody)
+                .retrieve()
+                .body(JsonNode.class);
 
         // Next stage
 
