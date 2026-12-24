@@ -18,16 +18,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-/*
-* udyam_regd_no/gst for company
-* aadhaar_no for contact
-* sector for company
-* related parties for company
-* ==================================
-* upload selfie
-* deploy the application
-*
-* */
 
 @RestController
 public class MainController {
@@ -38,9 +28,16 @@ public class MainController {
 
     private ObjectMapper om = new ObjectMapper();
 
-    private String mobileNumber = "9876543235";
-    private String panNo = "BKLPM7393X";
+    private String mobileNumber = "9876543241";
+    private String panNo = "BKLPM7394D";
     private String aadhaarNo = "234523452345";
+
+    private static String loanProductId;
+    private static String enquiryId;
+    private static String appId;
+    private static String contactId;
+    private static String companyId;
+
 
     public MainController(@Value("${los.username}") String username,
                           @Value("${los.PASSWORD}") String PASSWORD){
@@ -61,8 +58,9 @@ public class MainController {
     }
 
     @PostMapping("/init")
-    public String init(){
+    public String init(@RequestParam String loanProductId){
 
+        MainController.loanProductId = loanProductId;
 
         Map<String, Object> enquiryBody = new LinkedHashMap<>();
         enquiryBody.put("title", "Mr.");
@@ -91,8 +89,8 @@ public class MainController {
                 .retrieve()
                 .body(JsonNode.class);
 
-        IO.println(enquiryRes);
-        String enquiryId = enquiryRes.get("dataStore").get("_id").asString();
+//        IO.println(enquiryRes);
+        enquiryId = enquiryRes.get("dataStore").get("_id").asString();
 
         // Consent
 
@@ -159,17 +157,16 @@ public class MainController {
     }
 
 
-    @PostMapping("/callback")
-    public String webhook(@RequestBody Object callbackObj){
-        IO.println(callbackObj.toString());
-        return null;
-    }
+
 
     @PostMapping("/phase2")
-    public String next(@RequestParam String appId, @RequestParam String contactId, @RequestParam String loanProductId){
-//        String appId = "239044";
-//        String contactId = "37971";
+    public String next(@RequestBody JsonNode callback){
 
+//        String appId = callback.get("objectId").asString();
+        appId = callback.get("objectId").asString();
+//        String contactId = callback.get("additionalData").get("contactId").asString();
+        contactId = callback.get("additionalData").get("contactId").asString();
+//        String loanProductId = "189";
 
         Map<String, Object> company = new HashMap<>();
 //        Map<String, String> sector = Map.of("_id", "2");
@@ -199,7 +196,7 @@ public class MainController {
                 .retrieve()
                 .body(JsonNode.class);
 
-        String companyId = companyRes.get("dataStore").get("company").get("_id").asString();
+        companyId = companyRes.get("dataStore").get("company").get("_id").asString();
 
         Map<String, Object> companyAddress = new HashMap<>();
 
@@ -342,8 +339,12 @@ public class MainController {
     }
 
     @PostMapping("/phase3")
-    public String phase3(@RequestParam String appId, @RequestParam String companyId, @RequestParam String contactId, @RequestParam String loanProductId){
+    public String phase3(@RequestBody JsonNode callback){
 
+//        String appId = callback.get("").asString();
+//        String companyId = callback.get("").asString();
+//        String contactId = callback.get("").asString();
+//        String loanProductId = callback.get("").asString();
 
         Map<String, Object> applicant = new HashMap<>();
 
@@ -409,7 +410,9 @@ public class MainController {
     }
 
     @PostMapping("/phase4")
-    public String phase4(@RequestParam String appId, @RequestParam String loanProductId){
+    public String phase4(@RequestBody JsonNode callback){
+
+
 
         Map<String, Object> tenure = new HashMap<>();
 
@@ -521,7 +524,7 @@ public class MainController {
     }
 
     @PostMapping("/phase5")
-    public String phase5(@RequestParam String appId, @RequestParam String loanProductId){
+    public String phase5(@RequestBody JsonNode callback){
 
         JsonNode ns = client.get()
                 .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", appId, loanProductId)
@@ -535,7 +538,7 @@ public class MainController {
     }
 
     @PostMapping("/phase6")
-    public String phase6(@RequestParam String contactId, @RequestParam String loanProductId){
+    public String phase6(@RequestBody JsonNode callback){
 
         MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
 
@@ -550,6 +553,52 @@ public class MainController {
                 .body(String.class);
 
         IO.println(uploadRes);
+        IO.println("Document Generation");
         return "success";
     }
+
+    @PostMapping("/phase7")
+    public String phase7(@RequestBody JsonNode callback){
+
+        JsonNode ns = client.get()
+                .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", appId, loanProductId)
+                .retrieve()
+                .body(JsonNode.class);
+
+        IO.println(ns);
+        IO.println("Document Verification");
+
+        return "success";
+    }
+
+    @PostMapping("/phase8")
+    public String phase8(@RequestBody JsonNode callback){
+
+        JsonNode ns = client.get()
+                .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", appId, loanProductId)
+                .retrieve()
+                .body(JsonNode.class);
+
+        IO.println(ns);
+        IO.println("Ready for disbursement");
+
+        return "success";
+    }
+
+    @PostMapping("/phase9")
+    public String phase9(@RequestBody JsonNode callback){
+
+        JsonNode ns = client.get()
+                .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", appId, loanProductId)
+                .retrieve()
+                .body(JsonNode.class);
+
+        IO.println(ns);
+        IO.println("Loan");
+
+        return "success";
+    }
+
+
+
 }
