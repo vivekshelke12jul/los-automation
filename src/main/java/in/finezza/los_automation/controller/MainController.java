@@ -54,9 +54,11 @@ public class MainController {
     }
 
     @PostMapping("/init")
-    public String init(@RequestParam String loanProductId){
+    public String init(@RequestParam String loanProductId, @RequestParam String mobileNumber, @RequestParam String panNo){
 
         MainController.loanProductId = loanProductId;
+        this.mobileNumber = mobileNumber;
+        this.panNo = panNo;
 
         Map<String, Object> enquiryBody = new LinkedHashMap<>();
         enquiryBody.put("title", "Mr.");
