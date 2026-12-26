@@ -11,8 +11,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -26,10 +24,8 @@ public class MainController {
             .baseUrl("BASE_URL")
             .build();
 
-    private ObjectMapper om = new ObjectMapper();
-
-    private String mobileNumber = "9876543241";
-    private String panNo = "BKLPM7394D";
+    private String mobileNumber = "9876543246";
+    private String panNo = "BKLPM7394I";
     private String aadhaarNo = "234523452345";
 
     private static String loanProductId;
@@ -157,19 +153,33 @@ public class MainController {
     }
 
 
+    @PostMapping("/callbackCheck")
+    public String callbackCheck(@RequestBody JsonNode callback){
+        String status = callback.path("status").asString("").trim();
+        IO.println("callback received, status: " + status);
 
+        return switch (status.toLowerCase()) {
+            case "converted" -> phase2(callback);
+            case "ready for analysis" -> phase3(callback);
+            case "ready for proposal" -> phase4(callback);
+            case "proposal created" -> phase5(callback);
+            case "sent to client" -> phase6(callback);
+            case "document generation" -> phase7(callback);
+            case "document verification" -> phase8(callback);
+            case "ready for disbursement" -> phase9(callback);
+            default -> {
+                IO.println("no phase mapped for status, ignoring callback: " + callback);
+                yield "ignored";
+            }
+        };
+    }
 
-    @PostMapping("/phase2")
-    public String next(@RequestBody JsonNode callback){
+    public String phase2(@RequestBody JsonNode callback){
 
-//        String appId = callback.get("objectId").asString();
         appId = callback.get("objectId").asString();
-//        String contactId = callback.get("additionalData").get("contactId").asString();
         contactId = callback.get("additionalData").get("contactId").asString();
-//        String loanProductId = "189";
 
         Map<String, Object> company = new HashMap<>();
-//        Map<String, String> sector = Map.of("_id", "2");
         company.put("mobileNumber", mobileNumber);
         company.put("companyName", "Test Company Name");
         company.put("pan_no", panNo);
@@ -182,8 +192,6 @@ public class MainController {
         company.put("industry", "Automobiles");
         company.put("subIndustry", "Vehicles");
         company.put("sector", Map.of("_id",2));
-
-//        company.put("relatedParties", relatedParties);
 
         Map<String, Object> companyBody = new HashMap<>();
         companyBody.put("company", company);
@@ -338,13 +346,7 @@ public class MainController {
         return "success";
     }
 
-    @PostMapping("/phase3")
     public String phase3(@RequestBody JsonNode callback){
-
-//        String appId = callback.get("").asString();
-//        String companyId = callback.get("").asString();
-//        String contactId = callback.get("").asString();
-//        String loanProductId = callback.get("").asString();
 
         Map<String, Object> applicant = new HashMap<>();
 
@@ -409,7 +411,6 @@ public class MainController {
         return "success";
     }
 
-    @PostMapping("/phase4")
     public String phase4(@RequestBody JsonNode callback){
 
 
@@ -499,6 +500,7 @@ public class MainController {
         proposal.put("rate_of_interest", "5.0");
         proposal.put("loan_amount", "1000000");
         proposal.put("no_of_repayments", "12");
+//        proposal.put("lineValidity", "12");
 
         Map<String, Object> proposalBody = new HashMap<>();
         proposalBody.put("proposal", proposal);
@@ -523,7 +525,6 @@ public class MainController {
 
     }
 
-    @PostMapping("/phase5")
     public String phase5(@RequestBody JsonNode callback){
 
         JsonNode ns = client.get()
@@ -537,7 +538,6 @@ public class MainController {
         return "success";
     }
 
-    @PostMapping("/phase6")
     public String phase6(@RequestBody JsonNode callback){
 
         MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
@@ -557,7 +557,6 @@ public class MainController {
         return "success";
     }
 
-    @PostMapping("/phase7")
     public String phase7(@RequestBody JsonNode callback){
 
         JsonNode ns = client.get()
@@ -571,7 +570,6 @@ public class MainController {
         return "success";
     }
 
-    @PostMapping("/phase8")
     public String phase8(@RequestBody JsonNode callback){
 
         JsonNode ns = client.get()
@@ -585,7 +583,6 @@ public class MainController {
         return "success";
     }
 
-    @PostMapping("/phase9")
     public String phase9(@RequestBody JsonNode callback){
 
         JsonNode ns = client.get()
@@ -598,7 +595,5 @@ public class MainController {
 
         return "success";
     }
-
-
 
 }
