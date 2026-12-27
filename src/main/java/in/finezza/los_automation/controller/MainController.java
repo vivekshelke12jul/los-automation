@@ -507,18 +507,18 @@ public class MainController {
         Map<String, Object> proposalBody = new HashMap<>();
         proposalBody.put("proposal", proposal);
 
-        JsonNode proposalRes = null;
-        try {
-            proposalRes = client.put()
-                    .uri("/api/application/{appId}/proposal?loanProductId={loalProductId}", appId, loanProductId)
-                    .body(proposalBody)
-                    .retrieve()
-                    .body(JsonNode.class);
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-
-        IO.println(proposalRes);
+//        JsonNode proposalRes = null;
+//        try {
+//            proposalRes = client.put()
+//                    .uri("/api/application/{appId}/proposal?loanProductId={loalProductId}", appId, loanProductId)
+//                    .body(proposalBody)
+//                    .retrieve()
+//                    .body(JsonNode.class);
+//        } catch (Exception e) {
+//            e.printStackTrace();
+//        }
+//
+//        IO.println(proposalRes);
 
         JsonNode ns = client.get()
                 .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", appId, loanProductId)
