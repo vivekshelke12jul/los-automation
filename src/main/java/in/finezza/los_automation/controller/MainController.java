@@ -255,7 +255,7 @@ public class MainController {
 
     public String phase2(@RequestBody JsonNode callback){
 
-        log.info("phase2-begin: company & contact details");
+//        log.info("phase2-begin: company & contact details");
 
         appId = callback.get("objectId").asString();
         contactId = callback.get("additionalData").get("contactId").asString();
@@ -423,13 +423,13 @@ public class MainController {
                 .body(JsonNode.class);
 
 //        log.info("next stage response: {}", ns);
-        log.info("phase2-end: waiting for \"ready for analysis\"");
+//        log.info("phase2-end: waiting for \"ready for analysis\"");
 
         return "success";
     }
 
     public String phase3(@RequestBody JsonNode callback){
-        log.info("phase3-begin: applicants");
+//        log.info("phase3-begin: applicants");
         Map<String, Object> applicant = new HashMap<>();
 
         applicant.put("_id", companyId); // companyId for company
@@ -487,14 +487,14 @@ public class MainController {
                 .body(JsonNode.class);
 
 //        log.info("next stage response: {}", ns);
-        log.info("phase3-end: applicants, waiting for \"ready for proposal\"");
+//        log.info("phase3-end: applicants, waiting for \"ready for proposal\"");
 
         return "success";
     }
 
     public String phase4(@RequestBody JsonNode callback){
 
-        log.info("phase4-begin: credit limit & proposal");
+//        log.info("phase4-begin: credit limit & proposal");
 
         Map<String, Object> tenure = new HashMap<>();
 
@@ -605,7 +605,7 @@ public class MainController {
                 .body(JsonNode.class);
 
 //        log.info("next stage response: {}", ns);
-        log.info("phase4-end: credit limit & proposal, waiting for \"proposal created\"");
+//        log.info("phase4-end: credit limit & proposal, waiting for \"proposal created\"");
 
         return "success";
 
@@ -613,7 +613,7 @@ public class MainController {
 
     public String phase5(@RequestBody JsonNode callback){
 
-        log.info("phase5-begin: proposal creation bg process");
+//        log.info("phase5-begin: proposal creation bg process");
 
         JsonNode ns = client.get()
                 .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", appId, loanProductId)
@@ -621,14 +621,14 @@ public class MainController {
                 .body(JsonNode.class);
 
 //        log.info("next stage response: {}", ns);
-        log.info("phase5-end: proposal creation bg process, waiting for \"sent to client\"");
+//        log.info("phase5-end: proposal creation bg process, waiting for \"sent to client\"");
 
         return "success";
     }
 
     public String phase6(@RequestBody JsonNode callback){
 
-        log.info("phase6-begin: selfie upload");
+//        log.info("phase6-begin: selfie upload");
 
         MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
 
@@ -642,14 +642,21 @@ public class MainController {
                 .retrieve()
                 .body(String.class);
 
+
+        JsonNode ns = client.get()
+                .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", appId, loanProductId)
+                .retrieve()
+                .body(JsonNode.class);
+
 //        log.info("selfie upload response: {}", uploadRes);
-        log.info("phase6-end: selfie uploaded, waiting for \"document generation\"");
+//        log.info("phase6-end: selfie uploaded, waiting for \"document generation\"");
         return "success";
     }
 
     public String phase7(@RequestBody JsonNode callback){
 
-        log.info("phase7-begin: ");
+//        log.info("phase7-begin: ");
+
 
         JsonNode ns = client.get()
                 .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", appId, loanProductId)
@@ -657,14 +664,14 @@ public class MainController {
                 .body(JsonNode.class);
 
 //        log.info("next stage response: {}", ns);
-        log.info("phase7-end: , waiting for \"document verification\"");
+//        log.info("phase7-end: , waiting for \"document verification\"");
 
         return "success";
     }
 
     public String phase8(@RequestBody JsonNode callback){
 
-        log.info("phase8-begin: ");
+//        log.info("phase8-begin: ");
 
         JsonNode ns = client.get()
                 .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", appId, loanProductId)
@@ -672,14 +679,14 @@ public class MainController {
                 .body(JsonNode.class);
 
 //        log.info("next stage response: {}", ns);
-        log.info("phase8-end: , waiting for \"ready for disbursement\"");
+//        log.info("phase8-end: , waiting for \"ready for disbursement\"");
 
         return "success";
     }
 
     public String phase9(@RequestBody JsonNode callback){
 
-        log.info("phase9-begin: ");
+//        log.info("phase9-begin: ");
 
         JsonNode ns = client.get()
                 .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", appId, loanProductId)
@@ -687,7 +694,7 @@ public class MainController {
                 .body(JsonNode.class);
 
 //        log.info("next stage response: {}", ns);
-        log.info("phase9-end: , waiting for\"converted to loan\"");
+//        log.info("phase9-end: , waiting for\"converted to loan\"");
 
         return "success";
     }
