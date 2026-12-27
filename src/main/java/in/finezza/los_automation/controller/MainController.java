@@ -16,6 +16,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 @RestController
 public class MainController {
@@ -33,6 +35,23 @@ public class MainController {
     private static String appId;
     private static String contactId;
     private static String companyId;
+
+    // Callbacks are run strictly in this order, whatever order they arrive in
+    private static final List<String> CALLBACK_ORDER = List.of(
+            "converted",
+            "ready for analysis",
+            "ready for proposal",
+            "proposal created",
+            "sent to client",
+            "document generation",
+            "document verification",
+            "ready for disbursement"
+    );
+
+    // Single thread, so phases never overlap. The two fields below are only touched on it.
+    private final ExecutorService callbackWorker = Executors.newSingleThreadExecutor();
+    private final Map<String, JsonNode> savedCallbacks = new HashMap<>();
+    private int nextStep = 0;
 
 
     public MainController(@Value("${los.username}") String username,
@@ -55,6 +74,12 @@ public class MainController {
 
     @PostMapping("/init")
     public String init(@RequestParam String loanProductId, @RequestParam String mobileNumber, @RequestParam String panNo){
+
+        // New loan, start the callback sequence from the beginning
+        callbackWorker.submit(() -> {
+            savedCallbacks.clear();
+            nextStep = 0;
+        });
 
         MainController.loanProductId = loanProductId;
         this.mobileNumber = mobileNumber;
@@ -157,10 +182,47 @@ public class MainController {
 
     @PostMapping("/callbackCheck")
     public String callbackCheck(@RequestBody JsonNode callback){
-        String status = callback.path("status").asString("").trim();
+        callbackWorker.submit(() -> handle(callback));
+        return "accepted";
+    }
+
+    // Saves the callback, then runs every phase whose turn has come
+    private void handle(JsonNode callback){
+        String status = callback.path("status").asString("").trim().toLowerCase();
         IO.println("callback received, status: " + status);
 
-        return switch (status.toLowerCase()) {
+        int step = CALLBACK_ORDER.indexOf(status);
+        if (step == -1) {
+            IO.println("no phase mapped for status, ignoring callback: " + callback);
+            return;
+        }
+        if (step < nextStep) {
+            IO.println("already handled, ignoring callback: " + status);
+            return;
+        }
+        savedCallbacks.put(status, callback);
+
+        while (nextStep < CALLBACK_ORDER.size()) {
+            String next = CALLBACK_ORDER.get(nextStep);
+            JsonNode nextCallback = savedCallbacks.remove(next);
+            if (nextCallback == null) {
+                IO.println("waiting for: " + next + ", saved for later: " + savedCallbacks.keySet());
+                return;
+            }
+            try {
+                runPhase(next, nextCallback);
+            } catch (Exception e) {
+                IO.println("phase failed for: " + next + ", send this callback again to retry");
+                e.printStackTrace();
+                return;
+            }
+            nextStep++;
+        }
+        IO.println("all callbacks handled");
+    }
+
+    private void runPhase(String status, JsonNode callback){
+        switch (status) {
             case "converted" -> phase2(callback);
             case "ready for analysis" -> phase3(callback);
             case "ready for proposal" -> phase4(callback);
@@ -169,11 +231,8 @@ public class MainController {
             case "document generation" -> phase7(callback);
             case "document verification" -> phase8(callback);
             case "ready for disbursement" -> phase9(callback);
-            default -> {
-                IO.println("no phase mapped for status, ignoring callback: " + callback);
-                yield "ignored";
-            }
-        };
+            default -> throw new IllegalStateException("no phase for status: " + status);
+        }
     }
 
     public String phase2(@RequestBody JsonNode callback){
