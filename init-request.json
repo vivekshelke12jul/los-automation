@@ -1,0 +1,168 @@
+{
+  "loanProductId": "189",
+  "mobileNumber": "9876543246",
+  "panNo": "BKLPM7394I",
+  "aadhaarNo": "234523452345",
+
+  "enquiry": {
+    "title": "Mr.",
+    "firstName": "Sanju",
+    "lastName": "Samson",
+    "gender": "Male",
+    "dob": "18/10/1991",
+    "line1": "403,Smart",
+    "pincode": "394210",
+    "companyName": "Gromor",
+    "source": "Meesho",
+    "loanPurpose": "Working Capital",
+    "email": "ss@gmail.com",
+    "loanProduct": "Superb Solutions",
+    "requestedAmount": "100000",
+    "tenure": "12"
+  },
+
+  "consent": {
+    "name": "Def egd",
+    "consentMode": "Portal",
+    "consentType": "External Link",
+    "consentFor": null,
+    "objectType": null,
+    "objectId": null,
+    "consentDetails": {
+      "timeStamp": "16/03/2025 19:09:29",
+      "ip": "127.0.0.1",
+      "appProvider": "AVX Customer App",
+      "userAgent": "PostmanRuntime/7.37.3"
+    }
+  },
+
+  "company": {
+    "companyName": "Test Company Name",
+    "firmType": 1,
+    "tradeName": "Trade Name Tests",
+    "noOfEmployees": 50,
+    "email": "test@test.com",
+    "gstn": "27ABCDE1234F1Z5",
+    "doi": "12/12/2008",
+    "industry": "Automobiles",
+    "subIndustry": "Vehicles",
+    "sector": { "_id": 2 }
+  },
+
+  "companyAddress": {
+    "pincode": 600002,
+    "addressTypes": "Permanent Address",
+    "line1": "Andheri East",
+    "line2": "J.B. Nagar",
+    "locality": "Chakala",
+    "landMark": "Marol Metro Station",
+    "residingSince": "",
+    "city": "",
+    "state": "",
+    "latitude": "",
+    "longitude": "",
+    "ownershipStatus": ""
+  },
+
+  "companyBankDetails": {
+    "accountType": "Saving Account",
+    "acc_no": "131231312",
+    "isServiceable": true,
+    "isDesignated": true,
+    "bank_logo": "Axis Bank",
+    "ifsc": "SBIN0002831",
+    "accountHolderName": "Sanju",
+    "status": ""
+  },
+
+  "contactAddress": {
+    "pincode": 600002,
+    "addressTypes": "Permanent Address",
+    "line1": "Andheri East",
+    "line2": "J.B. Nagar",
+    "locality": "Chakala",
+    "landMark": "Marol Metro Station",
+    "residingSince": "",
+    "city": "",
+    "state": "",
+    "latitude": "",
+    "longitude": "",
+    "ownershipStatus": ""
+  },
+
+  "contactBankDetails": {
+    "accountType": "Saving Account",
+    "acc_no": "131231312",
+    "isServiceable": true,
+    "isDesignated": true,
+    "bank_logo": "Axis Bank",
+    "ifsc": "SBIN0002831",
+    "accountHolderName": "Sachin",
+    "status": ""
+  },
+
+  "creditLimitRequest": {
+    "companyName": "Vijay Enterprises",
+    "companyId": 5027785,
+    "roi": 24.5,
+    "creditLimit": 200000,
+    "tenure": {
+      "_id": 11,
+      "code": "9",
+      "name": "9",
+      "value": 524288,
+      "version": 1,
+      "defaultValue": false,
+      "deleted": false,
+      "locked": false,
+      "createdBy": 28948,
+      "createdDate": "11/09/2024 14:01:15",
+      "modifiedBy": 28948,
+      "modifiedDate": "11/09/2024 14:01:15",
+      "loanProductValue": [4, 3, 2, 1],
+      "default_inLoanProduct": [4, 3, 2, 1],
+      "in_loanProduct": [
+        1, 2, 3, 4, 5, 6, 7, 77, 81, 78,
+        83, 88, 89, 90, 100, 103, 104, 105, 106, 107,
+        108, 109, 132, 133, 134, 135, 136, 137, 138, 139
+      ]
+    },
+    "firstShipmentDate": "21/07/2024",
+    "onboardingDate": "09/10/2012",
+    "fetchDate": "04/07/2025 06:51:36",
+    "fraudAlertFlag": true,
+    "sellerScore": 0,
+    "rtoAcceptReject": null,
+    "version": 2,
+    "codRemittedT1": 16086,
+    "codRemittedT2": 31380,
+    "codRemittedT3": 21714,
+    "codRemittedT4": 40560,
+    "codRemittedT5": 37384,
+    "codRemittedT6": 40517,
+    "aovT1": 1657.95,
+    "aovT2": 1174.52,
+    "aovT3": 1240.2,
+    "aovT4": 1293.87,
+    "aovT5": 1327.19,
+    "aovT6": 1310.33,
+    "gmvT1": 36475,
+    "gmvT2": 49330,
+    "gmvT3": 69451,
+    "gmvT4": 87983,
+    "gmvT5": 88922,
+    "gmvT6": 103516,
+    "codGmvT1": 17293,
+    "codGmvT2": 27805,
+    "codGmvT3": 33656,
+    "codGmvT4": 33612,
+    "codGmvT5": 39548,
+    "codGmvT6": 64156
+  },
+
+  "proposal": {
+    "rate_of_interest": "5.0",
+    "loan_amount": "1000000",
+    "no_of_repayments": "12"
+  }
+}

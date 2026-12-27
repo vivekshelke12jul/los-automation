@@ -5,17 +5,18 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
+import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -38,9 +39,19 @@ public class MainController {
             })
             .build();
 
-    private String mobileNumber = "9876543246";
-    private String panNo = "BKLPM7394I";
-    private String aadhaarNo = "234523452345";
+    // Everything /init must be given. Sections are sent to LOS as they are.
+    private static final List<String> REQUIRED_VALUES = List.of(
+            "loanProductId", "mobileNumber", "panNo", "aadhaarNo");
+    private static final List<String> REQUIRED_SECTIONS = List.of(
+            "enquiry", "consent", "company", "companyAddress", "companyBankDetails",
+            "contactAddress", "contactBankDetails", "creditLimitRequest", "proposal");
+
+    // The /init request of the current loan, used by all phases
+    private static JsonNode loanData;
+
+    private String mobileNumber;
+    private String panNo;
+    private String aadhaarNo;
 
     private static String loanProductId;
     private static String enquiryId;
@@ -86,8 +97,21 @@ public class MainController {
     }
 
     @PostMapping("/init")
-    public String init(@RequestParam String loanProductId, @RequestParam String mobileNumber, @RequestParam String panNo){
+    public ResponseEntity<String> init(@RequestBody JsonNode request){
 
+        List<String> missing = new ArrayList<>();
+        for (String name : REQUIRED_VALUES) {
+            if (request.path(name).asString("").isBlank()) missing.add(name);
+        }
+        for (String name : REQUIRED_SECTIONS) {
+            if (!request.path(name).isObject()) missing.add(name);
+        }
+        if (!missing.isEmpty()) {
+            log.warn("init rejected, missing: {}", missing);
+            return ResponseEntity.badRequest().body("missing in request: " + String.join(", ", missing));
+        }
+
+        String loanProductId = request.get("loanProductId").asString();
         log.info("init-start: enquiry & concents, loanProductId={}", loanProductId);
 
         // New loan, start the callback sequence from the beginning
@@ -96,32 +120,17 @@ public class MainController {
             nextStep = 0;
         });
 
-        
-
         MainController.loanProductId = loanProductId;
-        this.mobileNumber = mobileNumber;
-        this.panNo = panNo;
+        loanData = request;
+        mobileNumber = request.get("mobileNumber").asString();
+        panNo = request.get("panNo").asString();
+        aadhaarNo = request.get("aadhaarNo").asString();
 
-        Map<String, Object> enquiryBody = new LinkedHashMap<>();
-        enquiryBody.put("title", "Mr.");
-        enquiryBody.put("firstName", "Sanju");
-        enquiryBody.put("lastName", "Samson");
-        enquiryBody.put("gender", "Male");
+        ObjectNode enquiryBody = section("enquiry");
         enquiryBody.put("mobileNumber", mobileNumber);
-        enquiryBody.put("dob", "18/10/1991");
-        enquiryBody.put("line1", "403,Smart");
-        enquiryBody.put("pincode", "394210");
-        enquiryBody.put("companyName", "Gromor");
         enquiryBody.put("pan_no", panNo);
-        enquiryBody.put("source", "Meesho");
-        enquiryBody.put("loanPurpose", "Working Capital");
-        enquiryBody.put("email", "ss@gmail.com");
-        enquiryBody.put("loanProduct", "Superb Solutions");
-        enquiryBody.put("requestedAmount", "100000");
-        enquiryBody.put("tenure", "12");
         enquiryBody.put("aadhaar_no", aadhaarNo);
 
-        
         // Enquiry
         JsonNode enquiryRes = client.put()
                 .uri("/api/enquiry")
@@ -134,53 +143,29 @@ public class MainController {
 
         // Consent
 
-        Map<String, Object> consentDetails = new HashMap<>();
-        consentDetails.put("timeStamp", "16/03/2025 19:09:29");
-        consentDetails.put("ip", "127.0.0.1");
-        consentDetails.put("appProvider", "AVX Customer App");
-        consentDetails.put("userAgent", "PostmanRuntime/7.37.3");
-
-        Map<String, Object> consent = new HashMap<>();
-        consent.put("consentAuth", "Bureau Consent");
+        ObjectNode consent = section("consent");
         consent.put("mobile", mobileNumber);
-        consent.put("consentDetails", consentDetails);
-        consent.put("objectType", null);
-        consent.put("objectId", null);
-        consent.put("consentFor", null);
-        consent.put("consentMode", "Portal");
-        consent.put("name", "Def egd");
-        consent.put("consentType", "External Link");
-
-        Map<String, Object> consent1 = new HashMap<>();
-        consent1.put("consent", consent);
+        consent.put("consentAuth", "Bureau Consent");
 
         var c1Res = client.put()
                 .uri("/api/enquiry/{enquiry_id}/consent", enquiryId)
-                .body(consent1)
+                .body(Map.of("consent", consent))
                 .retrieve()
                 .body(JsonNode.class);
 
-        Map<String, Object> kycConsent = new HashMap<>(consent);
-        kycConsent.put("consentAuth", "KYC Consent");
-
-        Map<String, Object> consent2 = new HashMap<>();
-        consent2.put("consent", kycConsent);
+        consent.put("consentAuth", "KYC Consent");
 
         var c2Res = client.put()
                 .uri("/api/enquiry/{enquiry_id}/consent", enquiryId)
-                .body(consent2)
+                .body(Map.of("consent", consent))
                 .retrieve()
                 .body(String.class);
 
-        Map<String, Object> dataSharingConsent = new HashMap<>(consent);
-        dataSharingConsent.put("consentAuth", "Data Sharing");
-
-        Map<String, Object> consent3 = new HashMap<>();
-        consent3.put("consent", dataSharingConsent);
+        consent.put("consentAuth", "Data Sharing");
 
         var c3Res = client.put()
                 .uri("/api/enquiry/{enquiry_id}/consent", enquiryId)
-                .body(consent3)
+                .body(Map.of("consent", consent))
                 .retrieve()
                 .body(String.class);
 
@@ -193,7 +178,12 @@ public class MainController {
 
         log.info("init-end: enquiry & concents, waiting for \"converted\"");
 
-        return "success";
+        return ResponseEntity.ok("success");
+    }
+
+    // A copy of one section of the /init request
+    private static ObjectNode section(String name){
+        return (ObjectNode) loanData.get(name).deepCopy();
     }
 
 
@@ -267,77 +257,32 @@ public class MainController {
         appId = callback.get("objectId").asString();
         contactId = callback.get("additionalData").get("contactId").asString();
 
-        Map<String, Object> company = new HashMap<>();
+        ObjectNode company = section("company");
         company.put("mobileNumber", mobileNumber);
-        company.put("companyName", "Test Company Name");
         company.put("pan_no", panNo);
-        company.put("firmType", 1);
-        company.put("tradeName", "Trade Name Tests");
-        company.put("noOfEmployees", 50);
-        company.put("email", "test@test.com");
-        company.put("gstn", "27ABCDE1234F1Z5");
-        company.put("doi", "12/12/2008");
-        company.put("industry", "Automobiles");
-        company.put("subIndustry", "Vehicles");
-        company.put("sector", Map.of("_id",2));
-
-        Map<String, Object> companyBody = new HashMap<>();
-        companyBody.put("company", company);
 
         // Company
 
         JsonNode companyRes = client.put()
                 .uri("/api/application/{appId}/company", appId)
-                .body(companyBody)
+                .body(Map.of("company", company))
                 .retrieve()
                 .body(JsonNode.class);
 
         companyId = companyRes.get("dataStore").get("company").get("_id").asString();
         log.info("company created, appId={}, contactId={}, companyId={}", appId, contactId, companyId);
 
-        Map<String, Object> companyAddress = new HashMap<>();
-
-        companyAddress.put("pincode", 600002);
-        companyAddress.put("addressTypes", "Permanent Address");
-        companyAddress.put("line1", "Andheri East");
-        companyAddress.put("line2", "J.B. Nagar");
-        companyAddress.put("locality", "Chakala");
-        companyAddress.put("landMark", "Marol Metro Station");
-        companyAddress.put("residingSince", "");
-        companyAddress.put("city", "");
-        companyAddress.put("state", "");
-        companyAddress.put("latitude", "");
-        companyAddress.put("longitude", "");
-        companyAddress.put("ownershipStatus", "");
-
-        Map<String, Object> companyAddressBody = new HashMap<>();
-        companyAddressBody.put("address", companyAddress);
-
         // Company Address
 
         JsonNode companyAddressRes = client.put()
                 .uri("/api/company/{companyId}/address", companyId)
-                .body(companyAddressBody)
+                .body(Map.of("address", section("companyAddress")))
                 .retrieve()
                 .body(JsonNode.class);
 
-        Map<String, Object> companyBankDetails = new HashMap<>();
-
-        companyBankDetails.put("accountType", "Saving Account");
-        companyBankDetails.put("acc_no", "131231312");
-        companyBankDetails.put("isServiceable", true);
-        companyBankDetails.put("isDesignated", true);
-        companyBankDetails.put("bank_logo", "Axis Bank");
-        companyBankDetails.put("ifsc", "SBIN0002831");
-        companyBankDetails.put("accountHolderName", "Sanju");
-        companyBankDetails.put("status", "");
-
-        Map<String, Object> companyBankDetailsBody = new HashMap<>();
-        companyBankDetailsBody.put("bankDetails", companyBankDetails);
-
         JsonNode companyBankRes = client.put()
                 .uri("/api/company/{companyId}/bankDetails", companyId)
-                .body(companyBankDetailsBody)
+                .body(Map.of("bankDetails", section("companyBankDetails")))
                 .retrieve()
                 .body(JsonNode.class);
 
@@ -351,56 +296,24 @@ public class MainController {
                 .body(JsonNode.class);
 
 
-        Map<String, Object> contactAddress = new HashMap<>();
-
-        contactAddress.put("pincode", 600002);
-        contactAddress.put("addressTypes", "Permanent Address");
-        contactAddress.put("line1", "Andheri East");
-        contactAddress.put("line2", "J.B. Nagar");
-        contactAddress.put("locality", "Chakala");
-        contactAddress.put("landMark", "Marol Metro Station");
-        contactAddress.put("residingSince", "");
-        contactAddress.put("city", "");
-        contactAddress.put("state", "");
-        contactAddress.put("latitude", "");
-        contactAddress.put("longitude", "");
-        contactAddress.put("ownershipStatus", "");
-
-        Map<String, Object> contactAddressBody = new HashMap<>();
-        contactAddressBody.put("address", contactAddress);
-        
         // Contact Address
 
         JsonNode contactAddressRes = client.put()
                 .uri("/api/contact/{contactId}/address", contactId)
-                .body(contactAddressBody)
+                .body(Map.of("address", section("contactAddress")))
                 .retrieve()
                 .body(JsonNode.class);
 
-        Map<String, Object> contactBankDetails = new HashMap<>();
-
-        contactBankDetails.put("accountType", "Saving Account");
-        contactBankDetails.put("acc_no", "131231312");
-        contactBankDetails.put("bank_logo", "Axis Bank");
-        contactBankDetails.put("ifsc", "SBIN0002831");
-        contactBankDetails.put("accountHolderName", "Sachin");
-        contactBankDetails.put("status", "");
-        contactBankDetails.put("isServiceable", true);
-        contactBankDetails.put("isDesignated", true);
-
-        Map<String, Object> contactBankDetailsBody = new HashMap<>();
-        contactBankDetailsBody.put("bankDetails", contactBankDetails);
-
         JsonNode contactBankRes = client.put()
                 .uri("/api/contact/{contactId}/bankDetails", contactId)
-                .body(contactBankDetailsBody)
+                .body(Map.of("bankDetails", section("contactBankDetails")))
                 .retrieve()
                 .body(JsonNode.class);
 
         log.info("contact details added");
 
         Map<String, Object> relatedParty = new HashMap<>();
-        relatedParty.put("_id", 37993);
+        relatedParty.put("_id", Long.valueOf(contactId));
         relatedParty.put("fieldName", "contact");
         relatedParty.put("objectType", "contact");
 
@@ -503,101 +416,19 @@ public class MainController {
 
 //        log.info("phase4-begin: credit limit & proposal");
 
-        Map<String, Object> tenure = new HashMap<>();
-
-        tenure.put("_id", 11);
-        tenure.put("code", "9");
-        tenure.put("defaultValue", false);
-        tenure.put("loanProductValue", List.of(4, 3, 2, 1));
-        tenure.put("version", 1);
-        tenure.put("default_inLoanProduct", List.of(4, 3, 2, 1));
-        tenure.put("createdDate", "11/09/2024 14:01:15");
-        tenure.put("deleted", false);
-        tenure.put("createdBy", 28948);
-        tenure.put("name", "9");
-        tenure.put("modifiedDate", "11/09/2024 14:01:15");
-        tenure.put("modifiedBy", 28948);
-        tenure.put("locked", false);
-        tenure.put("value", 524288);
-        tenure.put("in_loanProduct", List.of(
-                1, 2, 3, 4, 5, 6, 7, 77, 81, 78,
-                83, 88, 89, 90, 100, 103, 104, 105, 106, 107,
-                108, 109, 132, 133, 134, 135, 136, 137, 138, 139
-        ));
-
-        Map<String, Object> creditLimitRequest = new HashMap<>();
-
-        creditLimitRequest.put("companyName", "Vijay Enterprises");
-        creditLimitRequest.put("companyId", 5027785);
-        creditLimitRequest.put("roi", 24.5);
-        creditLimitRequest.put("creditLimit", 200000);
-        creditLimitRequest.put("tenure", tenure);
-        creditLimitRequest.put("firstShipmentDate", "21/07/2024");
-        creditLimitRequest.put("onboardingDate", "09/10/2012");
-        creditLimitRequest.put("fetchDate", "04/07/2025 06:51:36");
-        creditLimitRequest.put("fraudAlertFlag", true);
-        creditLimitRequest.put("sellerScore", 0);
-        creditLimitRequest.put("rtoAcceptReject", null);
-        creditLimitRequest.put("version", 2);
-
-// COD Remitted
-        creditLimitRequest.put("codRemittedT1", 16086);
-        creditLimitRequest.put("codRemittedT2", 31380);
-        creditLimitRequest.put("codRemittedT3", 21714);
-        creditLimitRequest.put("codRemittedT4", 40560);
-        creditLimitRequest.put("codRemittedT5", 37384);
-        creditLimitRequest.put("codRemittedT6", 40517);
-
-// AOV
-        creditLimitRequest.put("aovT1", 1657.95);
-        creditLimitRequest.put("aovT2", 1174.52);
-        creditLimitRequest.put("aovT3", 1240.2);
-        creditLimitRequest.put("aovT4", 1293.87);
-        creditLimitRequest.put("aovT5", 1327.19);
-        creditLimitRequest.put("aovT6", 1310.33);
-
-// GMV
-        creditLimitRequest.put("gmvT1", 36475);
-        creditLimitRequest.put("gmvT2", 49330);
-        creditLimitRequest.put("gmvT3", 69451);
-        creditLimitRequest.put("gmvT4", 87983);
-        creditLimitRequest.put("gmvT5", 88922);
-        creditLimitRequest.put("gmvT6", 103516);
-
-// COD GMV
-        creditLimitRequest.put("codGmvT1", 17293);
-        creditLimitRequest.put("codGmvT2", 27805);
-        creditLimitRequest.put("codGmvT3", 33656);
-        creditLimitRequest.put("codGmvT4", 33612);
-        creditLimitRequest.put("codGmvT5", 39548);
-        creditLimitRequest.put("codGmvT6", 64156);
-
-        Map<String, Object> creditLimitRequestBody = new HashMap<>();
-        creditLimitRequestBody.put("creditLimitRequest", creditLimitRequest);
-
         JsonNode creditLimitRes = client.put()
                 .uri("/api/application/{appId}/creditLimitRequest", appId)
-                .body(creditLimitRequestBody)
+                .body(Map.of("creditLimitRequest", section("creditLimitRequest")))
                 .retrieve()
                 .body(JsonNode.class);
 
         log.info("credit limit response: {}", creditLimitRes);
 
-        Map<String, Object> proposal = new HashMap<>();
-
-        proposal.put("rate_of_interest", "5.0");
-        proposal.put("loan_amount", "1000000");
-        proposal.put("no_of_repayments", "12");
-//        proposal.put("lineValidity", "12");
-
-        Map<String, Object> proposalBody = new HashMap<>();
-        proposalBody.put("proposal", proposal);
-
         JsonNode proposalRes = null;
         try {
             proposalRes = client.put()
                     .uri("/api/application/{appId}/proposal?loanProductId={loalProductId}", appId, loanProductId)
-                    .body(proposalBody)
+                    .body(Map.of("proposal", section("proposal")))
                     .retrieve()
                     .body(JsonNode.class);
         } catch (Exception e) {
