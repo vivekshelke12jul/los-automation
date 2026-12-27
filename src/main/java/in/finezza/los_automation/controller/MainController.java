@@ -214,7 +214,14 @@ public class MainController {
             return;
         }
         if (step < nextStep) {
-            log.warn("already handled, ignoring callback: {}", status);
+            // Sent again: rerun only this phase, the sequence stays where it is
+            try {
+                log.info("phase re-triggered: {}", status);
+                runPhase(status, callback);
+                log.info("re-triggered phase finished: {}", status);
+            } catch (Exception e) {
+                log.error("re-triggered phase failed: {}, send this callback again to retry", status, e);
+            }
             return;
         }
         savedCallbacks.put(status, callback);
