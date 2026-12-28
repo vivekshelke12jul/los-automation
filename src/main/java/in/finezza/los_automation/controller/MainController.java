@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.client.RestClient;
+import tools.jackson.databind.JacksonSerializable;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -477,14 +478,16 @@ public class MainController {
         log.info("after proposal & 3min - Current stage: {}",getStage(loan.appId, loan.loanProductId));
         log.info("Supposed stage: 3,4");
 
-        var selfClient = client.mutate().baseUrl("http://localhost:8080").build();
+//        var selfClient = client.mutate().baseUrl("http://localhost:8080").build();
 
         if(getStage(loan.appId, loan.loanProductId).equals("4")){
-            selfClient.post()
-                    .uri("/callbackCheck")
-                    .body(Map.of("status", "Proposal Created", "parentObjectId", loan.appId))
-                    .retrieve()
-                    .toBodilessEntity();
+//            selfClient.post()
+//                    .uri("/callbackCheck")
+//                    .body(Map.of("status", "Proposal Created", "parentObjectId", loan.appId))
+//                    .retrieve()
+//                    .toBodilessEntity();
+
+            phase5(loan, callback);
         }
 
 
@@ -515,6 +518,8 @@ public class MainController {
     private void phase6(Loan loan, JsonNode callback){
 
         //  selfie upload"
+        log.info("Current stage: {}",getStage(loan.appId, loan.loanProductId));
+        log.info("Supposed stage: 5");
 
         MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
 
