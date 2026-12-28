@@ -450,6 +450,10 @@ public class MainController {
                 .retrieve()
                 .body(JsonNode.class);
 
+        log.info("bofore proposal - Current stage: {}",getStage(loan.appId, loan.loanProductId));
+        log.info("Supposed stage: 3");
+
+
         JsonNode proposalRes = null;
         try {
             proposalRes = client.put()
@@ -462,8 +466,16 @@ public class MainController {
         }
         log.info("proposalRes{}", proposalRes);
 
-        log.info("Current stage: {}",getStage(loan.appId, loan.loanProductId));
-        log.info("Supposed stage: 3");
+        log.info("sleeping for 3 mins");
+        try {
+            Thread.sleep(180000);
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        }
+
+        log.info("after proposal & 3min - Current stage: {}",getStage(loan.appId, loan.loanProductId));
+        log.info("Supposed stage: 3,4");
+
 
 
 //        JsonNode ns = client.get()
@@ -514,8 +526,9 @@ public class MainController {
                 .retrieve()
                 .body(JsonNode.class);
 
+        log.info("sleeping for 3 mins");
         try {
-            Thread.sleep(300000);
+            Thread.sleep(180000);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return; // or throw, depending on what phase6 should do
