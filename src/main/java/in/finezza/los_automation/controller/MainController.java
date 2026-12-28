@@ -542,13 +542,14 @@ public class MainController {
                 .retrieve()
                 .body(JsonNode.class);
 
-//        log.info("sleeping for 2 mins");
-//        try {
-//            Thread.sleep(120000);
-//        } catch (InterruptedException e) {
-//            Thread.currentThread().interrupt();
-//            return;
-//        }
+        log.info("sleeping for 2 mins");
+
+        try {
+            Thread.sleep(120000);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return;
+        }
 
         log.info("after next call - Current stage: {}",getStage(loan.appId, loan.loanProductId));
         log.info("Supposed stage: 6");
