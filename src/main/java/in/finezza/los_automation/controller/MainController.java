@@ -466,10 +466,10 @@ public class MainController {
         log.info("Supposed stage: 3");
 
 
-        JsonNode ns = client.get()
-                .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", loan.appId, loan.loanProductId)
-                .retrieve()
-                .body(JsonNode.class);
+//        JsonNode ns = client.get()
+//                .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", loan.appId, loan.loanProductId)
+//                .retrieve()
+//                .body(JsonNode.class);
 
         // waiting for "proposal created"
 
