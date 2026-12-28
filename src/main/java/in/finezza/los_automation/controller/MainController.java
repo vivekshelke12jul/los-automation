@@ -487,6 +487,7 @@ public class MainController {
 //                    .retrieve()
 //                    .toBodilessEntity();
             log.info("calling phase5");
+            loan.savedCallbacks.putIfAbsent("proposal created", callback);
             phase5(loan, callback);
         }else{
             log.info("curstage:{}",curStage);
