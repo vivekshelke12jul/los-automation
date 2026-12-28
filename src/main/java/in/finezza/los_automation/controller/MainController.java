@@ -479,15 +479,17 @@ public class MainController {
         log.info("Supposed stage: 3,4");
 
 //        var selfClient = client.mutate().baseUrl("http://localhost:8080").build();
-
-        if(getStage(loan.appId, loan.loanProductId).equals("4")){
+        String curStage = getStage(loan.appId, loan.loanProductId);
+        if(curStage.equals("4")){
 //            selfClient.post()
 //                    .uri("/callbackCheck")
 //                    .body(Map.of("status", "Proposal Created", "parentObjectId", loan.appId))
 //                    .retrieve()
 //                    .toBodilessEntity();
-
+            log.info("calling phase5");
             phase5(loan, callback);
+        }else{
+            log.info("curstage:{}",curStage);
         }
 
 
