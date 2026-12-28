@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -27,34 +28,14 @@ public class MainController {
 
     private static final Logger log = LoggerFactory.getLogger(MainController.class);
 
-    private static RestClient client = RestClient.builder()
-            .baseUrl("BASE_URL")
-            .requestInterceptor((request, body, execution) -> {
-                long start = System.currentTimeMillis();
-                var response = execution.execute(request, body);
-                log.info("LOS {} {} -> {} ({} ms)", request.getMethod(), request.getURI().getPath(),
-                        response.getStatusCode().value(), System.currentTimeMillis() - start);
-                return response;
-            })
-            .build();
+    // Shared by all loans
+    private final RestClient client;
 
     private static final List<String> REQUIRED_VALUES = List.of(
             "loanProductId", "mobileNumber", "panNo", "aadhaarNo");
     private static final List<String> REQUIRED_SECTIONS = List.of(
             "enquiry", "consent", "company", "companyAddress", "companyBankDetails",
             "contactAddress", "contactBankDetails", "creditLimitRequest", "proposal");
-
-    private static JsonNode loanData;
-
-    private String mobileNumber;
-    private String panNo;
-    private String aadhaarNo;
-
-    private static String loanProductId;
-    private static String enquiryId;
-    private static String appId;
-    private static String contactId;
-    private static String companyId;
 
     private static final List<String> CALLBACK_ORDER = List.of(
             "converted",
@@ -67,15 +48,60 @@ public class MainController {
             "ready for disbursement"
     );
 
-    private final ExecutorService callbackWorker = Executors.newSingleThreadExecutor();
-    private final Map<String, JsonNode> savedCallbacks = new HashMap<>();
-    private int nextStep = 0;
+    // Everything that belongs to one loan. Each loan has its own worker, so its callbacks
+    // run one at a time while other loans carry on in parallel.
+    private static class Loan {
+        final JsonNode data;
+        final String loanProductId;
+        final String mobileNumber;
+        final String panNo;
+        final String aadhaarNo;
+        final String enquiryId;
 
+        // Known once the "converted" phase runs
+        String appId;
+        String contactId;
+        String companyId;
 
-    public MainController(@Value("${los.username}") String username,
+        final ExecutorService worker = Executors.newSingleThreadExecutor(Thread.ofVirtual().factory());
+        final Map<String, JsonNode> savedCallbacks = new HashMap<>();
+        int nextStep = 0;
+
+        Loan(JsonNode data, String enquiryId){
+            this.data = data;
+            this.enquiryId = enquiryId;
+            loanProductId = data.get("loanProductId").asString();
+            mobileNumber = data.get("mobileNumber").asString();
+            panNo = data.get("panNo").asString();
+            aadhaarNo = data.get("aadhaarNo").asString();
+        }
+
+        // A copy of one section of the /init request
+        ObjectNode section(String name){
+            return MainController.section(data, name);
+        }
+    }
+
+    // "converted" carries the enquiry id, every later callback carries the application id
+    private final Map<String, Loan> loansByEnquiryId = new ConcurrentHashMap<>();
+    private final Map<String, Loan> loansByAppId = new ConcurrentHashMap<>();
+
+    public MainController(@Value("${los.base-url}") String baseUrl,
+                          @Value("${los.username}") String username,
                           @Value("${los.PASSWORD}") String PASSWORD){
+        RestClient loginClient = RestClient.builder()
+                .baseUrl(baseUrl)
+                .requestInterceptor((request, body, execution) -> {
+                    long start = System.currentTimeMillis();
+                    var response = execution.execute(request, body);
+                    log.info("LOS {} {} -> {} ({} ms)", request.getMethod(), request.getURI().getPath(),
+                            response.getStatusCode().value(), System.currentTimeMillis() - start);
+                    return response;
+                })
+                .build();
+
         // Login
-        JsonNode node = client.post()
+        JsonNode node = loginClient.post()
                 .uri("/login")
                 .body(Map.of(
                         "username", username,
@@ -84,7 +110,7 @@ public class MainController {
                 )).retrieve()
                 .body(JsonNode.class);
         String token = node.get("token").asString();
-        client = client.mutate()
+        client = loginClient.mutate()
                 .defaultHeaders(headers -> headers.setBearerAuth(token))
                 .build();
         log.info("logged in to LOS");
@@ -109,22 +135,12 @@ public class MainController {
         String loanProductId = request.get("loanProductId").asString();
         log.info("init-start: enquiry & concents, loanProductId={}", loanProductId);
 
-        // New loan, start the callback sequence from the beginning
-        callbackWorker.submit(() -> {
-            savedCallbacks.clear();
-            nextStep = 0;
-        });
+        String mobileNumber = request.get("mobileNumber").asString();
 
-        MainController.loanProductId = loanProductId;
-        loanData = request;
-        mobileNumber = request.get("mobileNumber").asString();
-        panNo = request.get("panNo").asString();
-        aadhaarNo = request.get("aadhaarNo").asString();
-
-        ObjectNode enquiryBody = section("enquiry");
+        ObjectNode enquiryBody = section(request, "enquiry");
         enquiryBody.put("mobileNumber", mobileNumber);
-        enquiryBody.put("pan_no", panNo);
-        enquiryBody.put("aadhaar_no", aadhaarNo);
+        enquiryBody.put("pan_no", request.get("panNo").asString());
+        enquiryBody.put("aadhaar_no", request.get("aadhaarNo").asString());
 
         // Enquiry
         JsonNode enquiryRes = client.put()
@@ -133,12 +149,12 @@ public class MainController {
                 .retrieve()
                 .body(JsonNode.class);
 
-        enquiryId = enquiryRes.get("dataStore").get("_id").asString();
+        String enquiryId = enquiryRes.get("dataStore").get("_id").asString();
         log.info("enquiry created, enquiryId={}", enquiryId);
 
         // Consent
 
-        ObjectNode consent = section("consent");
+        ObjectNode consent = section(request, "consent");
         consent.put("mobile", mobileNumber);
         consent.put("consentAuth", "Bureau Consent");
 
@@ -164,129 +180,145 @@ public class MainController {
                 .retrieve()
                 .body(String.class);
 
-        log.info("3 consents added");
+        log.info("3 consents added, enquiryId={}", enquiryId);
+
+        // Must be registered before converting, the callback can arrive before the call returns
+        loansByEnquiryId.put(enquiryId, new Loan(request, enquiryId));
 
         client.post()
                 .uri("/api/custom/enquiry/{enquiry_id}/convert", enquiryId)
                 .retrieve()
                 .toBodilessEntity();
 
-        log.info("init-end: enquiry & concents, waiting for \"converted\"");
+        log.info("init-end: enquiry & concents, waiting for \"converted\", enquiryId={}", enquiryId);
 
         return ResponseEntity.ok("success");
     }
 
     // A copy of one section of the /init request
-    private static ObjectNode section(String name){
-        return (ObjectNode) loanData.get(name).deepCopy();
+    private static ObjectNode section(JsonNode data, String name){
+        return (ObjectNode) data.get(name).deepCopy();
     }
 
 
     @PostMapping("/callbackCheck")
     public String callbackCheck(@RequestBody JsonNode callback){
-        callbackWorker.submit(() -> handle(callback));
+        String status = callback.path("status").asString("").trim().toLowerCase();
+        String parentId = callback.path("parentObjectId").asString("");
+        log.info("callback received: {}, parentObjectId={}", status, parentId);
+
+        if (!CALLBACK_ORDER.contains(status)) {
+            log.warn("no phase mapped for status '{}', ignoring callback: {}", status, callback);
+            return "accepted";
+        }
+
+        Loan loan = (status.equals("converted") ? loansByEnquiryId : loansByAppId).get(parentId);
+        if (loan == null) {
+            log.warn("no loan found for '{}' with parentObjectId={}, ignoring callback", status, parentId);
+            return "accepted";
+        }
+        if (status.equals("converted")) {
+            String appId = callback.path("objectId").asString("");
+            if (!appId.isBlank()) loansByAppId.put(appId, loan);
+        }
+
+        loan.worker.submit(() -> handle(loan, status, callback));
         return "accepted";
     }
 
-    // Saves the callback, then runs every phase whose turn has come
-    private void handle(JsonNode callback){
-        String status = callback.path("status").asString("").trim().toLowerCase();
-        log.info("callback received: {}, parentObjectId={}", status, callback.path("parentObjectId").asString(""));
+    // Saves the callback, then runs every phase of this loan whose turn has come
+    private void handle(Loan loan, String status, JsonNode callback){
+        String id = loan.enquiryId;
 
-        int step = CALLBACK_ORDER.indexOf(status);
-        if (step == -1) {
-            log.warn("no phase mapped for status '{}', ignoring callback: {}", status, callback);
-            return;
-        }
-        if (step < nextStep) {
+        if (CALLBACK_ORDER.indexOf(status) < loan.nextStep) {
             // Sent again: rerun only this phase, the sequence stays where it is
             try {
-                log.info("phase re-triggered: {}", status);
-                runPhase(status, callback);
-                log.info("re-triggered phase finished: {}", status);
+                log.info("[enquiry {}] phase re-triggered: {}", id, status);
+                runPhase(loan, status, callback);
+                log.info("[enquiry {}] re-triggered phase finished: {}", id, status);
             } catch (Exception e) {
-                log.error("re-triggered phase failed: {}, send this callback again to retry", status, e);
+                log.error("[enquiry {}] re-triggered phase failed: {}, send this callback again to retry", id, status, e);
             }
             return;
         }
-        savedCallbacks.put(status, callback);
+        loan.savedCallbacks.put(status, callback);
 
-        while (nextStep < CALLBACK_ORDER.size()) {
-            String next = CALLBACK_ORDER.get(nextStep);
-            JsonNode nextCallback = savedCallbacks.remove(next);
+        while (loan.nextStep < CALLBACK_ORDER.size()) {
+            String next = CALLBACK_ORDER.get(loan.nextStep);
+            JsonNode nextCallback = loan.savedCallbacks.remove(next);
             if (nextCallback == null) {
-                log.info("waiting for: {}, saved for later: {}", next, savedCallbacks.keySet());
+                log.info("[enquiry {}] waiting for: {}, saved for later: {}", id, next, loan.savedCallbacks.keySet());
                 return;
             }
             try {
-                log.info("phase started: {}", next);
-                runPhase(next, nextCallback);
-                log.info("phase finished: {}", next);
+                log.info("[enquiry {}] phase started: {}", id, next);
+                runPhase(loan, next, nextCallback);
+                log.info("[enquiry {}] phase finished: {}", id, next);
             } catch (Exception e) {
-                log.error("phase failed: {}, send this callback again to retry", next, e);
+                log.error("[enquiry {}] phase failed: {}, send this callback again to retry", id, next, e);
                 return;
             }
-            nextStep++;
+            loan.nextStep++;
         }
-        log.info("all callbacks handled");
+        log.info("[enquiry {}] all callbacks handled", id);
     }
 
-    private void runPhase(String status, JsonNode callback){
+    private void runPhase(Loan loan, String status, JsonNode callback){
         switch (status) {
-            case "converted" -> phase2(callback);
-            case "ready for analysis" -> phase3(callback);
-            case "ready for proposal" -> phase4(callback);
-            case "proposal created" -> phase5(callback);
-            case "sent to client" -> phase6(callback);
-            case "document generation" -> phase7(callback);
-            case "document verification" -> phase8(callback);
-            case "ready for disbursement" -> phase9(callback);
+            case "converted" -> phase2(loan, callback);
+            case "ready for analysis" -> phase3(loan, callback);
+            case "ready for proposal" -> phase4(loan, callback);
+            case "proposal created" -> phase5(loan, callback);
+            case "sent to client" -> phase6(loan, callback);
+            case "document generation" -> phase7(loan, callback);
+            case "document verification" -> phase8(loan, callback);
+            case "ready for disbursement" -> phase9(loan, callback);
             default -> throw new IllegalStateException("no phase for status: " + status);
         }
     }
 
-    public String phase2(@RequestBody JsonNode callback){
+    private void phase2(Loan loan, JsonNode callback){
 
         //company & contact details
 
-        appId = callback.get("objectId").asString();
-        contactId = callback.get("additionalData").get("contactId").asString();
+        loan.appId = callback.get("objectId").asString();
+        loan.contactId = callback.get("additionalData").get("contactId").asString();
 
-        ObjectNode company = section("company");
-        company.put("mobileNumber", mobileNumber);
-        company.put("pan_no", panNo);
+        ObjectNode company = loan.section("company");
+        company.put("mobileNumber", loan.mobileNumber);
+        company.put("pan_no", loan.panNo);
 
         // Company
 
         JsonNode companyRes = client.put()
-                .uri("/api/application/{appId}/company", appId)
+                .uri("/api/application/{appId}/company", loan.appId)
                 .body(Map.of("company", company))
                 .retrieve()
                 .body(JsonNode.class);
 
-        companyId = companyRes.get("dataStore").get("company").get("_id").asString();
-        log.info("company created, appId={}, contactId={}, companyId={}", appId, contactId, companyId);
+        loan.companyId = companyRes.get("dataStore").get("company").get("_id").asString();
+        log.info("[enquiry {}] company created, appId={}, contactId={}, companyId={}", loan.enquiryId, loan.appId, loan.contactId, loan.companyId);
 
         // Company Address
 
         JsonNode companyAddressRes = client.put()
-                .uri("/api/company/{companyId}/address", companyId)
-                .body(Map.of("address", section("companyAddress")))
+                .uri("/api/company/{companyId}/address", loan.companyId)
+                .body(Map.of("address", loan.section("companyAddress")))
                 .retrieve()
                 .body(JsonNode.class);
 
         JsonNode companyBankRes = client.put()
-                .uri("/api/company/{companyId}/bankDetails", companyId)
-                .body(Map.of("bankDetails", section("companyBankDetails")))
+                .uri("/api/company/{companyId}/bankDetails", loan.companyId)
+                .body(Map.of("bankDetails", loan.section("companyBankDetails")))
                 .retrieve()
                 .body(JsonNode.class);
 
-        log.info("company details added");
+        log.info("[enquiry {}] company details added", loan.enquiryId);
 
 
         JsonNode contactAadhaarRes = client.post()
-                .uri("/api/contact/{contactId}", contactId)
-                .body(Map.of("aadhaar_no", aadhaarNo))
+                .uri("/api/contact/{contactId}", loan.contactId)
+                .body(Map.of("aadhaar_no", loan.aadhaarNo))
                 .retrieve()
                 .body(JsonNode.class);
 
@@ -294,21 +326,21 @@ public class MainController {
         // Contact Address
 
         JsonNode contactAddressRes = client.put()
-                .uri("/api/contact/{contactId}/address", contactId)
-                .body(Map.of("address", section("contactAddress")))
+                .uri("/api/contact/{contactId}/address", loan.contactId)
+                .body(Map.of("address", loan.section("contactAddress")))
                 .retrieve()
                 .body(JsonNode.class);
 
         JsonNode contactBankRes = client.put()
-                .uri("/api/contact/{contactId}/bankDetails", contactId)
-                .body(Map.of("bankDetails", section("contactBankDetails")))
+                .uri("/api/contact/{contactId}/bankDetails", loan.contactId)
+                .body(Map.of("bankDetails", loan.section("contactBankDetails")))
                 .retrieve()
                 .body(JsonNode.class);
 
-        log.info("contact details added");
+        log.info("[enquiry {}] contact details added", loan.enquiryId);
 
         Map<String, Object> relatedParty = new HashMap<>();
-        relatedParty.put("_id", Long.valueOf(contactId));
+        relatedParty.put("_id", Long.valueOf(loan.contactId));
         relatedParty.put("fieldName", "contact");
         relatedParty.put("objectType", "contact");
 
@@ -325,29 +357,26 @@ public class MainController {
         relatedPartiesBody.put("relatedParties", relatedParties);
 
         JsonNode companyRelPartiesRes = client.put()
-                .uri("/api/company/{companyId}/relatedParties", companyId)
+                .uri("/api/company/{companyId}/relatedParties", loan.companyId)
                 .body(relatedPartiesBody)
                 .retrieve()
                 .body(JsonNode.class);
 
-        // Next stage
-
         JsonNode ns = client.get()
-                .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", appId, loanProductId)
+                .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", loan.appId, loan.loanProductId)
                 .retrieve()
                 .body(JsonNode.class);
 
         // waiting for "ready for analysis"
-        return "success";
     }
 
-    public String phase3(@RequestBody JsonNode callback){
+    private void phase3(Loan loan, JsonNode callback){
 
         // applicants
 
         Map<String, Object> applicant = new HashMap<>();
 
-        applicant.put("_id", companyId); // companyId for company
+        applicant.put("_id", loan.companyId); // companyId for company
         applicant.put("objectType", "company"); // "company" for company
         applicant.put("fieldName", "company");
 
@@ -362,16 +391,16 @@ public class MainController {
 
 
         client.put()
-                .uri("/api/application/{appId}/applicants?loanProductId={loanProductId}", appId, loanProductId)
+                .uri("/api/application/{appId}/applicants?loanProductId={loanProductId}", loan.appId, loan.loanProductId)
                 .body(applicantsBody)
                 .retrieve()
                 .body(JsonNode.class);
 
-        log.info("applicant added");
+        log.info("[enquiry {}] applicant added", loan.enquiryId);
 
         Map<String, Object> coApplicant = new HashMap<>();
 
-        coApplicant.put("_id", contactId);
+        coApplicant.put("_id", loan.contactId);
         coApplicant.put("objectType", "contact");
         coApplicant.put("fieldName", "contact");
 
@@ -386,7 +415,7 @@ public class MainController {
 
         try {
             client.put()
-                    .uri("/api/application/{appId}/applicants", appId)
+                    .uri("/api/application/{appId}/applicants", loan.appId)
                     .body(coApplicantsBody)
                     .retrieve()
                     .body(JsonNode.class);
@@ -394,64 +423,60 @@ public class MainController {
             throw new RuntimeException("adding co-applicant failed", e);
         }
 
-        log.info("co-applicant added");
+        log.info("[enquiry {}] co-applicant added", loan.enquiryId);
 
         JsonNode ns = client.get()
-                .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", appId, loanProductId)
+                .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", loan.appId, loan.loanProductId)
                 .retrieve()
                 .body(JsonNode.class);
 
         // waiting for "ready for proposal"
-        return "success";
     }
 
-    public String phase4(@RequestBody JsonNode callback){
+    private void phase4(Loan loan, JsonNode callback){
 
         // credit limit & proposal
 
         JsonNode creditLimitRes = client.put()
-                .uri("/api/application/{appId}/creditLimitRequest", appId)
-                .body(Map.of("creditLimitRequest", section("creditLimitRequest")))
+                .uri("/api/application/{appId}/creditLimitRequest", loan.appId)
+                .body(Map.of("creditLimitRequest", loan.section("creditLimitRequest")))
                 .retrieve()
                 .body(JsonNode.class);
-
 
         JsonNode proposalRes = null;
         try {
             proposalRes = client.put()
-                    .uri("/api/application/{appId}/proposal?loanProductId={loalProductId}", appId, loanProductId)
-                    .body(Map.of("proposal", section("proposal")))
+                    .uri("/api/application/{appId}/proposal?loanProductId={loalProductId}", loan.appId, loan.loanProductId)
+                    .body(Map.of("proposal", loan.section("proposal")))
                     .retrieve()
                     .body(JsonNode.class);
         } catch (Exception e) {
-            log.warn("creating proposal failed, continuing to next stage", e);
+            log.warn("[enquiry {}] creating proposal failed, continuing to next stage", loan.enquiryId, e);
         }
 
 
         JsonNode ns = client.get()
-                .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", appId, loanProductId)
+                .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", loan.appId, loan.loanProductId)
                 .retrieve()
                 .body(JsonNode.class);
 
         // waiting for "proposal created"
-        return "success";
 
     }
 
-    public String phase5(@RequestBody JsonNode callback){
+    private void phase5(Loan loan, JsonNode callback){
 
         // proposal creation bg process
 
         JsonNode ns = client.get()
-                .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", appId, loanProductId)
+                .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", loan.appId, loan.loanProductId)
                 .retrieve()
                 .body(JsonNode.class);
 
         //  waiting for "sent to client"
-        return "success";
     }
 
-    public String phase6(@RequestBody JsonNode callback){
+    private void phase6(Loan loan, JsonNode callback){
 
         //  selfie upload"
 
@@ -461,7 +486,7 @@ public class MainController {
         body.add("dataset", "{\"tag\":7}");
 
         var uploadRes = client.put()
-                .uri("/api/document/upload?objectType=contact&objectId={contactId}&loanProductId={loanProductId}", contactId, loanProductId)
+                .uri("/api/document/upload?objectType=contact&objectId={contactId}&loanProductId={loanProductId}", loan.contactId, loan.loanProductId)
                 .contentType(MediaType.MULTIPART_FORM_DATA)
                 .body(body)
                 .retrieve()
@@ -469,53 +494,47 @@ public class MainController {
 
 
         JsonNode ns = client.get()
-                .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", appId, loanProductId)
+                .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", loan.appId, loan.loanProductId)
                 .retrieve()
                 .body(JsonNode.class);
 
         // waiting for "document generation"
-        return "success";
     }
 
-    public String phase7(@RequestBody JsonNode callback){
+    private void phase7(Loan loan, JsonNode callback){
 
         // log.info("phase7-begin: ");
 
         JsonNode ns = client.get()
-                .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", appId, loanProductId)
+                .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", loan.appId, loan.loanProductId)
                 .retrieve()
                 .body(JsonNode.class);
 
         // waiting for "document verification"
-
-        return "success";
     }
 
-    public String phase8(@RequestBody JsonNode callback){
+    private void phase8(Loan loan, JsonNode callback){
 
         // log.info("phase8-begin: ");
 
         JsonNode ns = client.get()
-                .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", appId, loanProductId)
+                .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", loan.appId, loan.loanProductId)
                 .retrieve()
                 .body(JsonNode.class);
 
         // waiting for "ready for disbursement"
-
-        return "success";
     }
 
-    public String phase9(@RequestBody JsonNode callback){
+    private void phase9(Loan loan, JsonNode callback){
 
         // log.info("phase9-begin: ");
 
         JsonNode ns = client.get()
-                .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", appId, loanProductId)
+                .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", loan.appId, loan.loanProductId)
                 .retrieve()
                 .body(JsonNode.class);
 
         // waiting for "converted to loan"
-        return "success";
     }
 
 }
