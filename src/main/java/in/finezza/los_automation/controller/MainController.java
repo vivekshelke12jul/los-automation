@@ -464,11 +464,12 @@ public class MainController {
         } catch (Exception e) {
             log.warn("[enquiry {}] creating proposal failed, continuing to next stage", loan.enquiryId, e);
         }
+
         log.info("proposalRes{}", proposalRes);
 
-        log.info("sleeping for 3 mins");
+        log.info("sleeping for 2 mins");
         try {
-            Thread.sleep(180000);
+            Thread.sleep(120000);
         } catch (InterruptedException e) {
             throw new RuntimeException(e);
         }
@@ -476,6 +477,15 @@ public class MainController {
         log.info("after proposal & 3min - Current stage: {}",getStage(loan.appId, loan.loanProductId));
         log.info("Supposed stage: 3,4");
 
+        var selfClient = client.mutate().baseUrl("http://localhost:8080").build();
+
+        if(getStage(loan.appId, loan.loanProductId).equals("4")){
+            selfClient.post()
+                    .uri("/callbackCheck")
+                    .body(Map.of("status", "Proposal Created", "parentObjectId", loan.appId))
+                    .retrieve()
+                    .toBodilessEntity();
+        }
 
 
 //        JsonNode ns = client.get()
@@ -526,12 +536,12 @@ public class MainController {
                 .retrieve()
                 .body(JsonNode.class);
 
-        log.info("sleeping for 3 mins");
+        log.info("sleeping for 2 mins");
         try {
-            Thread.sleep(180000);
+            Thread.sleep(120000);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return; // or throw, depending on what phase6 should do
+            return;
         }
 
         log.info("after next call - Current stage: {}",getStage(loan.appId, loan.loanProductId));
