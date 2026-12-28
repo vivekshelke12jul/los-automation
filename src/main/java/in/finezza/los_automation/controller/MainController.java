@@ -279,6 +279,7 @@ public class MainController {
 
     private void phase2(Loan loan, JsonNode callback){
 
+
         //company & contact details
 
         loan.appId = callback.get("objectId").asString();
@@ -362,6 +363,9 @@ public class MainController {
                 .retrieve()
                 .body(JsonNode.class);
 
+        log.info("Current stage: {}",getStage(loan.appId, loan.loanProductId));
+        log.info("Supposed stage: 1");
+
         JsonNode ns = client.get()
                 .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", loan.appId, loan.loanProductId)
                 .retrieve()
@@ -425,6 +429,9 @@ public class MainController {
 
         log.info("[enquiry {}] co-applicant added", loan.enquiryId);
 
+        log.info("Current stage: {}",getStage(loan.appId, loan.loanProductId));
+        log.info("Supposed stage: 2");
+
         JsonNode ns = client.get()
                 .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", loan.appId, loan.loanProductId)
                 .retrieve()
@@ -453,6 +460,10 @@ public class MainController {
         } catch (Exception e) {
             log.warn("[enquiry {}] creating proposal failed, continuing to next stage", loan.enquiryId, e);
         }
+        log.info("proposalRes{}", proposalRes);
+
+        log.info("Current stage: {}",getStage(loan.appId, loan.loanProductId));
+        log.info("Supposed stage: 3");
 
 
         JsonNode ns = client.get()
@@ -467,6 +478,9 @@ public class MainController {
     private void phase5(Loan loan, JsonNode callback){
 
         // proposal creation bg process
+
+        log.info("Current stage: {}",getStage(loan.appId, loan.loanProductId));
+        log.info("Supposed stage: 4");
 
         JsonNode ns = client.get()
                 .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", loan.appId, loan.loanProductId)
@@ -492,6 +506,8 @@ public class MainController {
                 .retrieve()
                 .body(String.class);
 
+        log.info("Current stage: {}",getStage(loan.appId, loan.loanProductId));
+        log.info("Supposed stage: 5");
 
         JsonNode ns = client.get()
                 .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", loan.appId, loan.loanProductId)
@@ -504,6 +520,8 @@ public class MainController {
     private void phase7(Loan loan, JsonNode callback){
 
         // log.info("phase7-begin: ");
+        log.info("Current stage: {}",getStage(loan.appId, loan.loanProductId));
+        log.info("Supposed stage: 6");
 
         JsonNode ns = client.get()
                 .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", loan.appId, loan.loanProductId)
@@ -517,6 +535,9 @@ public class MainController {
 
         // log.info("phase8-begin: ");
 
+        log.info("Current stage: {}",getStage(loan.appId, loan.loanProductId));
+        log.info("Supposed stage: 7");
+
         JsonNode ns = client.get()
                 .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", loan.appId, loan.loanProductId)
                 .retrieve()
@@ -528,6 +549,8 @@ public class MainController {
     private void phase9(Loan loan, JsonNode callback){
 
         // log.info("phase9-begin: ");
+        log.info("Current stage: {}",getStage(loan.appId, loan.loanProductId));
+        log.info("Supposed stage: 8");
 
         JsonNode ns = client.get()
                 .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", loan.appId, loan.loanProductId)
@@ -537,4 +560,12 @@ public class MainController {
         // waiting for "converted to loan"
     }
 
+    private String getStage(String appId, String loanProductId){
+        JsonNode node = client.get()
+                .uri("/api/application/{appId}/level?levelId=1&loanProductId={loanProductId}", appId, loanProductId)
+                .retrieve()
+                .body(JsonNode.class);
+
+        return node.get("stage").get("_id").asString();
+    }
 }
