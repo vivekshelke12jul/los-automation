@@ -151,7 +151,7 @@ public class MainController {
                 .body(JsonNode.class);
 
         String enquiryId = enquiryRes.get("dataStore").get("_id").asString();
-        log.info("enquiry created, enquiryId={}", enquiryId);
+//        log.info("enquiry created, enquiryId={}", enquiryId);
 
         // Consent
 
@@ -181,7 +181,7 @@ public class MainController {
                 .retrieve()
                 .body(String.class);
 
-        log.info("3 consents added, enquiryId={}", enquiryId);
+//        log.info("3 consents added, enquiryId={}", enquiryId);
 
         // Must be registered before converting, the callback can arrive before the call returns
         loansByEnquiryId.put(enquiryId, new Loan(request, enquiryId));
@@ -339,7 +339,7 @@ public class MainController {
                 .retrieve()
                 .body(JsonNode.class);
 
-        log.info("[enquiry {}] contact details added", loan.enquiryId);
+//        log.info("[enquiry {}] contact details added", loan.enquiryId);
 
         Map<String, Object> relatedParty = new HashMap<>();
         relatedParty.put("_id", Long.valueOf(loan.contactId));
@@ -401,7 +401,7 @@ public class MainController {
                 .retrieve()
                 .body(JsonNode.class);
 
-        log.info("[enquiry {}] applicant added", loan.enquiryId);
+//        log.info("[enquiry {}] applicant added", loan.enquiryId);
 
         Map<String, Object> coApplicant = new HashMap<>();
 
@@ -428,7 +428,7 @@ public class MainController {
             throw new RuntimeException("adding co-applicant failed", e);
         }
 
-        log.info("[enquiry {}] co-applicant added", loan.enquiryId);
+//        log.info("[enquiry {}] co-applicant added", loan.enquiryId);
 
         log.info("Current stage: {}",getStage(loan.appId, loan.loanProductId));
         log.info("Supposed stage: 2");
@@ -465,8 +465,6 @@ public class MainController {
         } catch (Exception e) {
             log.warn("[enquiry {}] creating proposal failed, continuing to next stage", loan.enquiryId, e);
         }
-
-        log.info("proposalRes{}", proposalRes);
 
         log.info("sleeping for 2 mins");
         try {
@@ -544,13 +542,13 @@ public class MainController {
                 .retrieve()
                 .body(JsonNode.class);
 
-        log.info("sleeping for 2 mins");
-        try {
-            Thread.sleep(120000);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return;
-        }
+//        log.info("sleeping for 2 mins");
+//        try {
+//            Thread.sleep(120000);
+//        } catch (InterruptedException e) {
+//            Thread.currentThread().interrupt();
+//            return;
+//        }
 
         log.info("after next call - Current stage: {}",getStage(loan.appId, loan.loanProductId));
         log.info("Supposed stage: 6");
