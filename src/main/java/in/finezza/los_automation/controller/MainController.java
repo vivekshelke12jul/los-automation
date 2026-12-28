@@ -515,9 +515,10 @@ public class MainController {
                 .body(JsonNode.class);
 
         try {
-            wait(300000);
+            Thread.sleep(300000);
         } catch (InterruptedException e) {
-            throw new RuntimeException(e);
+            Thread.currentThread().interrupt();
+            return; // or throw, depending on what phase6 should do
         }
 
         log.info("after next call - Current stage: {}",getStage(loan.appId, loan.loanProductId));

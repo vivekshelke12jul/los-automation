@@ -44,8 +44,8 @@
     "email": "test@test.com",
     "gstn": "27ABCDE1234F1Z5",
     "doi": "12/12/2008",
-    "industry": "Automobiles",
-    "subIndustry": "Vehicles",
+    "industry": "Manufacturing",
+    "subIndustry": "Manufacturing",
     "sector": { "_id": 2 }
   },
 
@@ -163,6 +163,7 @@
   "proposal": {
     "rate_of_interest": "5.0",
     "loan_amount": "1000000",
-    "no_of_repayments": "12"
+    "no_of_repayments": "12",
+    "line_validity": "12"
   }
 }
