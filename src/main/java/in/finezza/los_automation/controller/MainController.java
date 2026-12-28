@@ -514,6 +514,15 @@ public class MainController {
                 .retrieve()
                 .body(JsonNode.class);
 
+        try {
+            wait(300000);
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        }
+
+        log.info("after next call - Current stage: {}",getStage(loan.appId, loan.loanProductId));
+        log.info("Supposed stage: 6");
+
         // waiting for "document generation"
     }
 
