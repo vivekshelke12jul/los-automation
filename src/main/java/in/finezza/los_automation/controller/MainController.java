@@ -474,23 +474,17 @@ public class MainController {
         }
 
         log.info("after proposal & 3min - Current stage: {}",getStage(loan.appId, loan.loanProductId));
-        log.info("Supposed stage: 3,4");
+        log.info("Supposed stage: 4");
 
-//        var selfClient = client.mutate().baseUrl("http://localhost:8080").build();
         String curStage = getStage(loan.appId, loan.loanProductId);
-        if(curStage.equals("4")){
-//            selfClient.post()
-//                    .uri("/callbackCheck")
-//                    .body(Map.of("status", "Proposal Created", "parentObjectId", loan.appId))
-//                    .retrieve()
-//                    .toBodilessEntity();
-            log.info("calling phase5");
+
+        if (curStage.equals("4")) {
             loan.savedCallbacks.putIfAbsent("proposal created", callback);
-            phase5(loan, callback);
-        }else{
-            log.info("curstage:{}",curStage);
+        } else {
+            log.info("curstage: {}, waiting for the real \"proposal created\"", curStage);
         }
 
+        // observation : automatically goes to "Proposal Created" after some time of sending proposal data.
 
 //        JsonNode ns = client.get()
 //                .uri("/api/rule/application/{appId}?loanProductId={loanProductId}&triggerNextStage=true", loan.appId, loan.loanProductId)
