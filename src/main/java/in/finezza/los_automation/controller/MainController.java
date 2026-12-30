@@ -89,7 +89,7 @@ public class MainController {
 
     public MainController(@Value("${los.base-url}") String baseUrl,
                           @Value("${los.username}") String username,
-                          @Value("${los.PASSWORD}") String PASSWORD){
+                          @Value("${los.password}") String password){
         RestClient loginClient = RestClient.builder()
                 .baseUrl(baseUrl)
                 .requestInterceptor((request, body, execution) -> {
@@ -106,7 +106,7 @@ public class MainController {
                 .uri("/login")
                 .body(Map.of(
                         "username", username,
-                        "PASSWORD", PASSWORD,
+                        "password", password,
                         "productValue", 32
                 )).retrieve()
                 .body(JsonNode.class);
